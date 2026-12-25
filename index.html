@@ -1,0 +1,537 @@
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="screen-orientation" content="landscape" />
+  <title>Коля против Владосов</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070a0f;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Контейнер 16:9 для горизонтального формата */
+    #game-stage {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      overflow: hidden;
+      background: #0c1117;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    #game-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Подсказка повернуть телефон в альбомную ориентацию */
+    #rotate-hint {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(7, 10, 15, 0.96);
+      color: #f8fafc;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      flex-direction: column;
+      gap: 10px;
+    }
+    @media (orientation: portrait) and (max-width: 900px) {
+      #rotate-hint.show-hint {
+        display: flex;
+      }
+    }
+
+    /* Прицел по центру экрана */
+    .crosshair {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 28px;
+      height: 28px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 20;
+    }
+    .crosshair::before,
+    .crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 8px rgba(251, 146, 60, 0.9);
+    }
+    .crosshair::before {
+      left: 50%;
+      top: 2px;
+      width: 2px;
+      height: 24px;
+      transform: translateX(-50%);
+    }
+    .crosshair::after {
+      top: 50%;
+      left: 2px;
+      height: 2px;
+      width: 24px;
+      transform: translateY(-50%);
+    }
+
+    /* Виртуальный джойстик */
+    .joystick-zone {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      width: 116px;
+      height: 116px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px);
+      z-index: 25;
+      touch-action: none;
+    }
+    .joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 48px;
+      height: 48px;
+      margin-left: -24px;
+      margin-top: -24px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 30% 30%, #fb923c, #ea580c);
+      box-shadow: 0 6px 18px rgba(234, 88, 12, 0.55);
+      pointer-events: none;
+    }
+
+    /* Кнопки действий на телефоне */
+    .touch-btn {
+      position: absolute;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      color: #fff;
+      user-select: none;
+      z-index: 25;
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      touch-action: none;
+    }
+    .touch-btn:active {
+      transform: scale(0.92);
+    }
+    .btn-fire {
+      right: 20px;
+      bottom: 22px;
+      width: 92px;
+      height: 92px;
+      background: radial-gradient(circle at 30% 30%, #ef4444, #991b1b);
+      box-shadow: 0 10px 26px rgba(239, 68, 68, 0.5);
+      font-size: 14px;
+    }
+    .btn-dash {
+      right: 124px;
+      bottom: 30px;
+      width: 68px;
+      height: 68px;
+      background: radial-gradient(circle at 30% 30%, #38bdf8, #0369a1);
+      box-shadow: 0 8px 20px rgba(14, 165, 233, 0.45);
+      font-size: 12px;
+    }
+
+    /* Уведомление / тост */
+    .toast-msg {
+      position: absolute;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(251, 146, 60, 0.55);
+      color: #f8fafc;
+      padding: 8px 18px;
+      border-radius: 9999px;
+      font-weight: 700;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 40;
+      white-space: nowrap;
+    }
+    .toast-msg.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="rotate-hint" class="show-hint">
+    <div class="text-2xl font-black text-amber-400">Поверни телефон горизонтально (16:9)</div>
+    <p class="text-sm text-slate-300 max-w-xs">Игра оптимизирована под альбомный режим.</p>
+    <button id="btn-dismiss-rotate" class="mt-2 px-4 py-2 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold">
+      Всё равно играть
+    </button>
+  </div>
+
+  <div id="game-stage">
+    <!-- 3D Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Прицел -->
+    <div id="crosshair" class="crosshair hidden"></div>
+
+    <!-- Тост-уведомления -->
+    <div id="toast" class="toast-msg"></div>
+
+    <!-- Верхний HUD -->
+    <div id="hud" class="absolute top-3 left-3 right-3 z-30 flex items-start justify-between gap-2 pointer-events-none hidden">
+      <div class="flex flex-col gap-2">
+        <div class="bg-slate-900/75 backdrop-blur-md border border-white/15 rounded-2xl px-3.5 py-2 text-white min-w-[180px]">
+          <div class="flex items-center justify-between text-xs font-bold mb-1">
+            <span class="text-amber-400">КОЛЯ (HP)</span>
+            <span id="hp-text">100 / 100</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="hp-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-150" style="width:100%"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-bold text-white">
+          <div class="bg-slate-900/75 backdrop-blur-md border border-white/15 rounded-xl px-3 py-1.5">
+            Волна: <span id="wave-text" class="text-amber-400">1</span>
+          </div>
+          <div class="bg-slate-900/75 backdrop-blur-md border border-white/15 rounded-xl px-3 py-1.5">
+            Владосов: <span id="enemies-text" class="text-rose-400">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-col items-end gap-2">
+        <div class="bg-slate-900/75 backdrop-blur-md border border-white/15 rounded-2xl px-3.5 py-2 text-right text-white">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Счёт</div>
+          <div id="score-text" class="text-xl font-black text-amber-300 leading-tight">0</div>
+        </div>
+        <div class="flex gap-1.5 pointer-events-auto">
+          <button id="btn-share-hud" class="bg-emerald-700/85 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-xl border border-white/15 shadow">
+            Поделиться
+          </button>
+          <button id="btn-change-photo" class="bg-slate-800/85 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-1.5 rounded-xl border border-white/15 shadow">
+            Своё фото
+          </button>
+        </div>
+        <input id="photo-input" type="file" accept="image/*" class="hidden" />
+      </div>
+    </div>
+
+    <!-- Мобильное управление -->
+    <div id="mobile-controls" class="hidden">
+      <div id="joystick-zone" class="joystick-zone">
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+      <button id="btn-dash" class="touch-btn btn-dash">РЫВОК</button>
+      <button id="btn-fire" class="touch-btn btn-fire">ОГОНЬ</button>
+    </div>
+
+    <!-- Стартовое меню -->
+    <div id="start-screen" class="absolute inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+      <div class="w-full max-w-xl bg-slate-900/95 border border-white/15 rounded-3xl p-5 text-white shadow-2xl">
+        <div class="flex items-center gap-4 mb-4">
+          <img id="preview-face" alt="Владос" class="w-20 h-20 rounded-2xl object-cover border-2 border-amber-400/70 bg-slate-800 shrink-0" />
+          <div>
+            <div class="inline-block text-[11px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 mb-1">
+              Постапокалипсис • 16:9
+            </div>
+            <h1 class="text-2xl font-black tracking-tight">Коля против Владосов</h1>
+            <p class="text-xs text-slate-300 mt-0.5">
+              Зомби-волны с лицом Владоса на голове, пистолет Коли, звуки и поддержка телефона.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-950/60 border border-white/10 rounded-2xl p-3 mb-4">
+          <div><span class="text-amber-400 font-bold">ПК:</span> WASD — ход, мышь — обзор, ЛКМ — огонь, Shift/Space — рывок.</div>
+          <div><span class="text-emerald-400 font-bold">Телефон:</span> джойстик слева, свайп — обзор, кнопки справа.</div>
+        </div>
+
+        <div class="flex flex-wrap gap-2.5">
+          <button id="btn-start" class="flex-1 min-w-[170px] py-3 px-5 rounded-2xl font-black text-base bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 hover:brightness-110 active:scale-[0.98] transition shadow-lg shadow-orange-600/30">
+            В БОЙ ЗА КОЛЮ
+          </button>
+          <label for="photo-input" class="py-3 px-4 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-white/15 text-center cursor-pointer transition">
+            Фото врага
+          </label>
+          <button id="btn-share-menu" type="button" class="py-3 px-4 rounded-2xl font-bold text-sm bg-emerald-800/80 hover:bg-emerald-700 border border-emerald-400/30 text-center transition">
+            Ссылка
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Экран поражения -->
+    <div id="gameover-screen" class="absolute inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+      <div class="w-full max-w-md bg-slate-900/95 border border-rose-500/30 rounded-3xl p-6 text-center text-white shadow-2xl">
+        <div class="text-xs font-bold uppercase tracking-widest text-rose-400 mb-1">Коля пал</div>
+        <h2 class="text-3xl font-black mb-4">Владосы победили</h2>
+        <div class="grid grid-cols-2 gap-3 mb-5">
+          <div class="bg-slate-950/70 border border-white/10 rounded-2xl p-3">
+            <div class="text-xs text-slate-400">Счёт</div>
+            <div id="final-score" class="text-2xl font-black text-amber-300">0</div>
+          </div>
+          <div class="bg-slate-950/70 border border-white/10 rounded-2xl p-3">
+            <div class="text-xs text-slate-400">Волна</div>
+            <div id="final-wave" class="text-2xl font-black text-rose-400">1</div>
+          </div>
+        </div>
+        <button id="btn-restart" class="w-full py-3.5 rounded-2xl font-black text-base bg-gradient-to-r from-amber-500 to-red-600 hover:brightness-110 transition">
+          Сыграть снова
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Утилиты UI и прямая ссылка для шаринга ---
+      const stageEl = document.getElementById('game-stage');
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+      }
+
+      document.getElementById('btn-dismiss-rotate').addEventListener('click', () => {
+        document.getElementById('rotate-hint').classList.remove('show-hint');
+      });
+
+      function getDirectShareUrl() {
+        // Прямая ссылка без перехода на Gemini (поддержка кастомного URL или текущего хоста/файла)
+        if (window.GAME_SHARE_URL && typeof window.GAME_SHARE_URL === 'string') {
+          return window.GAME_SHARE_URL;
+        }
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('gemini');
+          url.searchParams.delete('source');
+          return url.toString();
+        } catch (_) {
+          return window.location.href;
+        }
+      }
+
+      async function shareGameLink() {
+        const shareUrl = getDirectShareUrl();
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(shareUrl);
+            showToast('Ссылка скопирована — отправь другу!');
+            return;
+          }
+        } catch (_) {}
+        const tempInput = document.createElement('input');
+        tempInput.value = shareUrl;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        showToast('Ссылка скопирована — отправь другу!');
+      }
+
+      document.getElementById('btn-share-hud').addEventListener('click', shareGameLink);
+      document.getElementById('btn-share-menu').addEventListener('click', shareGameLink);
+
+      // Попытка авто-блокировки альбомной ориентации на поддерживаемых мобильных браузерах
+      function tryLockLandscape() {
+        try {
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      // --- Инициализация Three.js (размер строго по контейнеру 16:9) ---
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(stageEl.clientWidth, stageEl.clientHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1a1d1a);
+      scene.fog = new THREE.FogExp2(0x1d211c, 0.024);
+
+      const camera = new THREE.PerspectiveCamera(72, stageEl.clientWidth / stageEl.clientHeight, 0.1, 140);
+      scene.add(camera);
+
+      // --- Процедурные постапокалиптические текстуры ---
+      function createApocalypseFloorTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#2d2b26';
+        ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 3200; i++) {
+          const v = 30 + Math.floor(Math.random() * 45);
+          ctx.fillStyle = `rgb(${v + 8}, ${v + 4}, ${v})`;
+          ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+        }
+        ctx.strokeStyle = 'rgba(15, 14, 12, 0.65)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 24; i++) {
+          ctx.beginPath();
+          let x = Math.random() * 512;
+          let y = Math.random() * 512;
+          ctx.moveTo(x, y);
+          for (let s = 0; s < 5; s++) {
+            x += (Math.random() - 0.5) * 70;
+            y += (Math.random() - 0.5) * 70;
+            ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(10, 10);
+        return tex;
+      }
+
+      function createRustConcreteTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#4a453d';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 900; i++) {
+          ctx.fillStyle = Math.random() > 0.7 ? 'rgba(120, 58, 28, 0.25)' : 'rgba(20, 20, 20, 0.22)';
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 8, 4);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 2);
+        return tex;
+      }
+
+      const floorTex = createApocalypseFloorTexture();
+      const concreteTex = createRustConcreteTexture();
+
+      // Освещение
+      const hemiLight = new THREE.HemisphereLight(0x9ca38f, 0x2b1d14, 0.85);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfde68a, 0.95);
+      dirLight.position.set(18, 28, 14);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      const d = 36;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      // --- Арена ---
+      const ARENA_RADIUS = 32;
+      const floorGeo = new THREE.CircleGeometry(ARENA_RADIUS + 2, 48);
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.95, metalness: 0.05 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const wallGeo = new THREE.CylinderGeometry(ARENA_RADIUS + 0.6, ARENA_RADIUS + 0.6, 3.6, 48, 1, true);
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: concreteTex,
+        color: 0x6b442a,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide
+      });
+      const wall = new THREE.Mesh(wallGeo, wallMat);
+      wall.position.y = 1.8;
+      scene.add(wall);
+
+      // Разрушенные колонны-укрытия
+      const pillars = [];
+      const pillarGeo = new THREE.BoxGeometry(2.3, 5.5, 2.3);
+      const pillarMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.85 });
+      const pillarCoords = [
+        [11, 11], [-11, 11], [11, -11], [-11, -11], [0, 18], [0, -18]
+      ];
+      pillarCoords.forEach(([x, z]) => {
+        const p = new THREE.Mesh(pillarGeo, pillarMat);
+        p.position.set(x, 2.75, z);
+        p.rotation.y = (x + z) * 0.1;
+        p.castShadow = true;
+        p.receiveShadow = true;
+        scene.add(p);
+        pillars.push({ x, z, radius: 1.6 });
+      });
+
+      // --- Видимый 3D-пистолет Коли ---
+      const gunGroup = new THREE.Group();
+      const gunMetal = new THREE.MeshStandardMaterial({ color: 0x272b30, metalness: 0.75, roughness: 0.35 });
+      const gunGripMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.85 });
+
+      const slide = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.48), gunMetal);
+      slide.position.set(0, 0.04, -0.16);
+      gunGroup.add(slide);
+
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.13), gunGripMat);
+      grip.position.set(0, -0.1, 0.02);
+      grip.rotation.x = 0.28;
+      gunGroup.add(grip);
+
+      const muzzleFlash = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0 })
+      );
+      muzzleFlash.position.set(0, 0.04, -0.46);
+      gunGroup.add(muzzleFlash);
+
+      gunGroup.position.set(0.32, -0.26, -0.48);
+      camera.add(gunGroup);
+      let gunRecoil = 0;
+
+      // --- Текстура лица Владоса ---
+      let vladosTexture = null;
+      const previewFace = document.getElementById('preview-face');
+
+      function createFallbackVladosTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#c8b6a6';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.fillStyle = '#2b1d14';
+        ctx.fillRect(20, 10, 216, 48);
+   
