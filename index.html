@@ -534,4 +534,56 @@
         ctx.fillRect(0, 0, 256, 256);
         ctx.fillStyle = '#2b1d14';
         ctx.fillRect(20, 10, 216, 48);
-   
+   ```html
+<!-- ... existing code ... -->
+      // --- Инициализация Three.js (размер строго по контейнеру 16:9) ---
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const initW = Math.max(320, stageEl.clientWidth || window.innerWidth || 1280);
+      const initH = Math.max(180, stageEl.clientHeight || window.innerHeight || 720);
+      renderer.setSize(initW, initH);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1a1d1a);
+      scene.fog = new THREE.FogExp2(0x1d211c, 0.024);
+
+      const camera = new THREE.PerspectiveCamera(72, initW / initH, 0.1, 140);
+      scene.add(camera);
+<!-- ... existing code ... -->
+      function resizeStage() {
+        const w = stageEl.clientWidth || window.innerWidth;
+        const h = stageEl.clientHeight || window.innerHeight;
+        if (!w || !h) return;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+      window.addEventListener('resize', resizeStage);
+      window.addEventListener('orientationchange', () => setTimeout(resizeStage, 180));
+
+      let lastTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        try {
+          const tNow = typeof now === 'number' ? now : performance.now();
+          const dt = Math.min((tNow - lastTime) / 1000, 0.05);
+          lastTime = tNow;
+<!-- ... existing code ... -->
+          renderer.render(scene, camera);
+        } catch (err) {
+          console.error('Game loop error:', err);
+        }
+      }
+
+      resizeStage();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
+
+```
