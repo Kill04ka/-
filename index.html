@@ -582,6 +582,91 @@
       resizeStage();
       requestAnimationFrame(animate);
     })();
+    ```html
+<!-- ... existing code ... -->
+    #rotate-notice {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(11, 13, 11, 0.96);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      text-align: center;
+      padding: 20px;
+      pointer-events: none;
+    }
+    #rotate-notice.show {
+      display: flex;
+      pointer-events: auto;
+    }
+<!-- ... existing code ... -->
+      const rotateNotice = document.getElementById('rotate-notice');
+      const rotateDismissBtn = document.getElementById('rotate-dismiss-btn');
+      let rotateDismissed = false;
+
+      function isLandscapeViewport() {
+        const w = window.innerWidth || document.documentElement.clientWidth || 0;
+        const h = window.innerHeight || document.documentElement.clientHeight || 0;
+        const angle = (screen.orientation && typeof screen.orientation.angle === 'number')
+          ? screen.orientation.angle
+          : (typeof window.orientation === 'number' ? Math.abs(window.orientation) : 0);
+
+        // В ландшафте ширина больше высоты (с небольшим допуском для адресной строки)
+        if (w >= h * 1.05) return true;
+        if (angle === 90 || angle === 270) return w >= h * 0.95;
+        return false;
+      }
+
+      function updateRotateNotice() {
+        if (!rotateNotice) return;
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        const isSmallScreen = Math.min(window.innerWidth || 0, window.innerHeight || 0) <= 640;
+        const shouldShow = isTouchDevice && isSmallScreen && !isLandscapeViewport() && !rotateDismissed;
+
+        rotateNotice.classList.toggle('show', shouldShow);
+        rotateNotice.style.display = shouldShow ? 'flex' : 'none';
+        rotateNotice.style.pointerEvents = shouldShow ? 'auto' : 'none';
+      }
+
+      if (rotateDismissBtn) {
+        rotateDismissBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          rotateDismissed = true;
+          updateRotateNotice();
+        });
+      }
+
+      window.addEventListener('resize', () => {
+        updateRotateNotice();
+        resizeStage();
+      });
+      window.addEventListener('orientationchange', () => {
+        rotateDismissed = false;
+        updateRotateNotice();
+        setTimeout(() => {
+          updateRotateNotice();
+          resizeStage();
+        }, 180);
+        setTimeout(() => {
+          updateRotateNotice();
+          resizeStage();
+        }, 500);
+      });
+      if (screen.orientation && screen.orientation.addEventListener) {
+        screen.orientation.addEventListener('change', () => {
+          rotateDismissed = false;
+          updateRotateNotice();
+          resizeStage();
+        });
+      }
+      updateRotateNotice();
+<!-- ... existing code ... -->
+
+```
   </script>
 </body>
 </html>
